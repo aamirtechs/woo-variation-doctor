@@ -128,6 +128,10 @@ Warnings, patterns worth investigating:
 
 * `sale-no-end`: a sale price with no end date, so the
   sale runs forever unless someone removes it.
+* `sale-ending-soon`: an enabled variation whose sale ends
+  within `--ending-days` days after the as-of date, so
+  someone can decide to extend it or let it lapse (only
+  checked when the flag is given).
 * `stock-but-disabled`: a variation with stock that is
   disabled, so the stock cannot sell.
 * `zero-stock-enabled`: a variation enabled with zero
@@ -252,6 +256,7 @@ different path from the input CSV and any `--out` report.
 | --- | --- |
 | `--max-variations` | A parent with more variations than this is flagged (default: 50) |
 | `--min-price DOLLARS` | Warn for every variation whose regular price is below this floor (no floor is checked when the flag is absent) |
+| `--ending-days N` | Warn for every enabled variation whose sale ends within N days after the as-of date (no check runs when the flag is absent) |
 | `--as-of` | Date to compare sale dates against, for example 2026-11-18 (default: now) |
 | `--json` | Emit JSON instead of text |
 | `--check` | Exit 1 if any error is found |

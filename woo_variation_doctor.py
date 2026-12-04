@@ -438,7 +438,8 @@ def parse_csv(path, as_of):
 
 
 def audit(variations, as_of,
-          max_variations=DEFAULT_MAX_VARIATIONS, min_price=None):
+          max_variations=DEFAULT_MAX_VARIATIONS, min_price=None,
+          ending_days=None):
     """Audit parsed variations and return a list of findings.
 
     Variation level rules run first, then the per-parent
@@ -498,6 +499,17 @@ def audit(variations, as_of,
                 "set and the variation is still enabled"
                 % (variation["sale_end"].isoformat(),
                    fmt_money(sale))))
+        if ending_days is not None and sale is not None \
+                and variation["sale_end"] is not None \
+                and variation["enabled"] \
+                and 0 <= (variation["sale_end"] - today).days \
+                <= ending_days:
+            findings.append(Finding(
+                variation_id, "sale-ending-soon", "warning",
+                "sale ends %s, within %d days of %s, so decide "
+                "whether to extend it or let it lapse"
+                % (variation["sale_end"].isoformat(), ending_days,
+                   today.isoformat())))
         if variation["stock"] is not None \
                 and variation["stock"] > 0 \
                 and not variation["enabled"]:
@@ -709,6 +721,10 @@ def build_parser():
                         metavar="DOLLARS",
                         help="warn for every variation whose "
                         "regular price is below this floor")
+    parser.add_argument("--ending-days", type=int, default=None,
+                        metavar="N",
+                        help="warn for every enabled variation whose "
+                        "sale ends within N days after the as-of date")
     parser.add_argument("--as-of", default=None,
                         help="date to compare sale dates against, "
                         "for example 2026-11-18 (default: now)")
@@ -736,6 +752,10 @@ def main(argv=None):
         print("error: --min-price must be at least 0",
               file=sys.stderr)
         return 2
+    if args.ending_days is not None and args.ending_days < 0:
+        print("error: --ending-days must be at least 0",
+              file=sys.stderr)
+        return 2
     as_of = parse_as_of(args.as_of)
     if as_of is None:
         print("error: --as-of %r is not a readable date"
@@ -748,7 +768,8 @@ def main(argv=None):
         return 2
     findings.extend(audit(variations, as_of,
                           max_variations=args.max_variations,
-                          min_price=args.min_price))
+                          min_price=args.min_price,
+                          ending_days=args.ending_days))
     summary = summarize(variations, findings)
     if args.table_out is not None:
         try:

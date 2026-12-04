@@ -484,6 +484,61 @@ class TestParentRules(unittest.TestCase):
         self.assertEqual(findings, [])
 
 
+class TestSaleEndingSoon(unittest.TestCase):
+    """The optional --ending-days rule (as-of date is 2026-11-18)."""
+
+    def ending(self, content, days):
+        _variations, findings = audit(content, ending_days=days)
+        return by_rule(findings, "sale-ending-soon")
+
+    def test_flag_absent_checks_nothing(self):
+        content = HEADER + row(sale_price="19.99",
+                               sale_end="2026-11-20")
+        _variations, findings = audit(content)
+        self.assertEqual(by_rule(findings, "sale-ending-soon"), [])
+
+    def test_sale_inside_window_is_a_warning(self):
+        content = HEADER + row(sale_price="19.99",
+                               sale_end="2026-11-25")
+        found = self.ending(content, 14)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].subject, "V-101")
+        self.assertEqual(found[0].severity, "warning")
+        self.assertIn("2026-11-25", found[0].message)
+
+    def test_window_edges_are_inclusive(self):
+        today = HEADER + row(sale_price="19.99", sale_end="2026-11-18")
+        last_day = HEADER + row(sale_price="19.99",
+                                sale_end="2026-12-02")
+        self.assertEqual(len(self.ending(today, 0)), 1)
+        self.assertEqual(len(self.ending(last_day, 14)), 1)
+
+    def test_sale_after_window_is_not_flagged(self):
+        content = HEADER + row(sale_price="19.99",
+                               sale_end="2026-12-03")
+        self.assertEqual(self.ending(content, 14), [])
+
+    def test_sale_already_ended_is_left_to_the_expired_rule(self):
+        content = HEADER + row(sale_price="19.99",
+                               sale_end="2026-11-17")
+        _variations, findings = audit(content, ending_days=14)
+        self.assertEqual(by_rule(findings, "sale-ending-soon"), [])
+        self.assertEqual(len(by_rule(findings, "expired-sale-active")), 1)
+
+    def test_disabled_variation_is_skipped(self):
+        content = HEADER + row(sale_price="19.99",
+                               sale_end="2026-11-25", enabled="no")
+        self.assertEqual(self.ending(content, 14), [])
+
+    def test_no_sale_price_is_skipped(self):
+        content = HEADER + row(sale_end="2026-11-25")
+        self.assertEqual(self.ending(content, 14), [])
+
+    def test_no_end_date_is_skipped(self):
+        content = HEADER + row(sale_price="19.99")
+        self.assertEqual(self.ending(content, 14), [])
+
+
 class TestSummaryAndTables(unittest.TestCase):
     """Summary counts and the per-parent table."""
 
@@ -690,6 +745,41 @@ class TestOutput(unittest.TestCase):
             wvd.main([path, "--min-price", "inf"])
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("must be a finite number", buffer.getvalue())
+        self.assertNotIn("Traceback", buffer.getvalue())
+
+    def test_ending_days_flag_adds_warnings(self):
+        path = os.path.join(EXAMPLES, "variations.csv")
+        code, text = run_cli([path, "--as-of", "2026-11-18",
+                              "--ending-days", "14", "--check"])
+        self.assertEqual(code, 1)
+        self.assertIn("findings: 20, errors: 11, warnings: 9", text)
+
+    def test_ending_days_flags_each_sale_ending_soon(self):
+        path = os.path.join(EXAMPLES, "variations.csv")
+        code, text = run_cli([path, "--as-of", "2026-11-18",
+                              "--ending-days", "14"])
+        self.assertEqual(code, 0)
+        for vid in ("V-101", "V-103", "V-404", "V-202"):
+            self.assertIn("[sale-ending-soon] %s" % vid, text)
+        self.assertEqual(text.count("sale-ending-soon"), 4)
+
+    def test_ending_days_absent_checks_nothing(self):
+        path = os.path.join(EXAMPLES, "variations.csv")
+        code, text = run_cli([path, "--as-of", "2026-11-18"])
+        self.assertNotIn("sale-ending-soon", text)
+        self.assertIn("findings: 16, errors: 11, warnings: 5", text)
+
+    def test_negative_ending_days_exits_2(self):
+        path = os.path.join(EXAMPLES, "clean.csv")
+        code, _text = run_cli([path, "--ending-days", "-1"])
+        self.assertEqual(code, 2)
+
+    def test_ending_days_invalid_text_exits_2(self):
+        path = os.path.join(EXAMPLES, "clean.csv")
+        buffer = io.StringIO()
+        with redirect_stderr(buffer), self.assertRaises(SystemExit) as caught:
+            wvd.main([path, "--ending-days", "soon"])
+        self.assertEqual(caught.exception.code, 2)
         self.assertNotIn("Traceback", buffer.getvalue())
 
     def test_out_writes_file(self):
