@@ -106,6 +106,12 @@ class TestMoneyParsing(unittest.TestCase):
         _value, valid, _empty = wvd.parse_money("-10.00")
         self.assertFalse(valid)
 
+    def test_values_that_cannot_be_rounded_are_invalid(self):
+        for text in ("NaN", "sNaN", "Infinity", "-Infinity", "1e999"):
+            with self.subTest(text=text):
+                self.assertEqual(wvd.parse_money(text),
+                                 (None, False, False))
+
 
 class TestStockParsing(unittest.TestCase):
     """Stock field parsing."""

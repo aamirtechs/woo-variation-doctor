@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* A price such as NaN, Infinity or 1e999 is now reported as
+  an invalid-price finding instead of crashing the run.
+
 ## 1.0.0 - 2026-11-26
 
 Initial release.

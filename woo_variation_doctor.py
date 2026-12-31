@@ -96,9 +96,12 @@ def parse_money(text):
         return None, True, True
     try:
         value = Decimal(raw)
+        # "Infinity" and absurdly large numbers parse, but cannot
+        # be rounded to cents when the price table is printed.
+        value.quantize(CENT)
     except InvalidOperation:
         return None, False, False
-    if value < 0:
+    if not value.is_finite() or value < 0:
         return None, False, False
     return value, True, False
 
